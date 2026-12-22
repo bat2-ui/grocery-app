@@ -20,6 +20,8 @@
   nav button.on { background: #f5f6f3; color: #24573a; }
   main { max-width: 960px; margin: 0 auto; padding: 12px; display: grid; gap: 12px; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: start; }
   main[hidden] { display: none; }
+  main.single { grid-template-columns: minmax(0,1fr); max-width: 640px; }
+  main#shop { grid-template-columns: minmax(0,1fr); max-width: 640px; }
   @media (max-width: 700px) { main { grid-template-columns: minmax(0,1fr); } }
   section { background: #fff; border-radius: 12px; padding: 14px; box-shadow: 0 1px 3px #0001; }
   button, input, select { font: inherit; font-size: 16px; }
@@ -63,7 +65,7 @@
 <body>
 <header>
   <h1>🛒 My Grocery App</h1>
-  <nav><button id="tabShop" class="on">Shopping list</button><button id="tabBudget">Budget</button></nav>
+  <nav><button id="tabShop" class="on">Add items</button><button id="tabList">My list</button><button id="tabBudget">Budget</button></nav>
 </header>
 <p id="status" role="status">Loading your saved data…</p>
 
@@ -75,6 +77,9 @@
     <input type="search" id="search" placeholder="Search this store…">
     <ul id="items"></ul>
   </section>
+</main>
+
+<main id="mylist" class="single" hidden>
   <section>
     <h2 id="listTitle">My list</h2>
     <form id="oneoff">
@@ -309,11 +314,12 @@ function renderShop() {
     }, el('span', { textContent: (added ? '✓ ' : '+ ') + name }),
        el('small', { textContent: times ? times + '×' : '' })));
   }));
-  if (!rows.length) $('items').append(el('li', { className: 'empty', textContent: 'No match. Add it as a one-off.' }));
+  if (!rows.length) $('items').append(el('li', { className: 'empty', textContent: 'No match. Add it as a one-off on the My list tab.' }));
 
   const all = [...list.entries()];
   const left = all.filter(([, i]) => !i.done).length;
   $('listTitle').textContent = 'My list' + (left ? ` (${left} to get)` : '');
+  $('tabList').textContent = 'My list' + (left ? ` (${left})` : '');
   const out = [];
   for (const s of stores) {
     const mine = all.filter(([, i]) => i.store === s).sort((a, b) => a[1].name.localeCompare(b[1].name));
@@ -332,7 +338,7 @@ function renderShop() {
     }
   }
   $('list').replaceChildren(...out);
-  if (!out.length) $('list').append(el('p', { className: 'empty', textContent: 'Nothing yet. Tap a regular item, or type one above.' }));
+  if (!out.length) $('list').append(el('p', { className: 'empty', textContent: 'Nothing yet. Type an item above, or pick from the Add items tab.' }));
 }
 
 // Dates are stored as YYYY-MM-DD and read as local calendar days.
@@ -455,9 +461,11 @@ $('oneoff').onsubmit = e => {
 };
 $('clearDone').onclick = () => [...list].filter(([, i]) => i.done).forEach(([id]) => setItem(id, null));
 twoTap($('clearAll'), () => [...list.keys()].forEach(id => setItem(id, null)));
-for (const [tab, panel] of [['tabShop', 'shop'], ['tabBudget', 'budget']]) {
+const tabs = [['tabShop', 'shop'], ['tabList', 'mylist'], ['tabBudget', 'budget']];
+for (const [tab] of tabs) {
   $(tab).onclick = () => {
-    for (const [t, p] of [['tabShop', 'shop'], ['tabBudget', 'budget']]) { $(t).className = t === tab ? 'on' : ''; $(p).hidden = p !== panel; }
+    for (const [t, p] of tabs) { $(t).className = t === tab ? 'on' : ''; $(p).hidden = t !== tab; }
+    window.scrollTo(0, 0);
   };
 }
 
@@ -477,10 +485,16 @@ function merge(data) {
   for (const [id, r] of Object.entries(data.receipts || {}))
     if (r && stores.includes(r.store) && /^\d{4}-\d\d-\d\d$/.test(r.date) && Number.isFinite(r.total)) receipts.set(id, r);
 }
-$('backup').onclick = () => {
-  const blob = new Blob([JSON.stringify({ list: Object.fromEntries(list), receipts: Object.fromEntries(receipts) })], { type: 'application/json' });
-  const link = el('a', { href: URL.createObjectURL(blob), download: 'grocery-backup-' + isoOf(new Date()) + '.json' });
-  link.click();
+$('backup').onclick = async () => {
+  const name = 'grocery-backup-' + isoOf(new Date()) + '.json';
+  const text = JSON.stringify({ list: Object.fromEntries(list), receipts: Object.fromEntries(receipts) });
+  // On iPhone, open the share menu so the file can go straight to "Save to Files".
+  const file = new File([text], name, { type: 'application/json' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; }
+    catch (e) { if (e.name === 'AbortError') return; }  // closed the menu
+  }
+  el('a', { href: URL.createObjectURL(file), download: name }).click();
 };
 $('restore').onchange = async e => {
   const file = e.target.files[0]; e.target.value = '';

@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Grocery App</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Groceries">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.4 -apple-system, system-ui, sans-serif; background: #f5f6f3; color: #1d241f; color-scheme: light; }
+  header { background: #24573a; color: #fff; padding: 12px 16px 0; }
+  h1 { margin: 0 0 10px; font-size: 20px; }
+  h2 { margin: 0 0 10px; font-size: 17px; }
+  h3 { margin: 16px 0 2px; font-size: 15px; }
+  h4 { margin: 8px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #6c776e; }
+  nav { display: flex; gap: 4px; }
+  nav button { flex: 1; border: 0; border-radius: 10px 10px 0 0; background: #ffffff22; color: #fff; font-weight: 600; }
+  nav button.on { background: #f5f6f3; color: #24573a; }
+  main { max-width: 960px; margin: 0 auto; padding: 12px; display: grid; gap: 12px; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: start; }
+  main[hidden] { display: none; }
+  @media (max-width: 700px) { main { grid-template-columns: minmax(0,1fr); } }
+  section { background: #fff; border-radius: 12px; padding: 14px; box-shadow: 0 1px 3px #0001; }
+  button, input, select { font: inherit; font-size: 16px; }
+  button, .file { cursor: pointer; border: 1px solid #cdd5ce; background: #fff; color: inherit; border-radius: 8px; padding: 8px 12px; }
+  button.on, button.primary, .file { background: #24573a; border-color: #24573a; color: #fff; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .grow button { flex: 1; font-weight: 600; }
+  input[type=text], input[type=search], input[type=date], input[type=number], select { border: 1px solid #cdd5ce; border-radius: 8px; padding: 8px 10px; background: #fff; color: inherit; min-width: 0; }
+  input[type=search] { width: 100%; margin-bottom: 8px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; gap: 8px; border-top: 1px solid #eef0ec; }
+  .pick { flex: 1; display: flex; justify-content: space-between; gap: 8px; text-align: left; border: 0; border-radius: 0; padding: 11px 4px; }
+  .pick small { color: #6c776e; white-space: nowrap; }
+  .pick.added { color: #24573a; font-weight: 600; }
+  .name { flex: 1; padding: 9px 0; min-width: 0; }
+  .done .name { text-decoration: line-through; color: #8a948c; }
+  input[type=checkbox] { width: 22px; height: 22px; flex: none; accent-color: #24573a; }
+  .small { padding: 4px 10px; }
+  .empty, .note { color: #6c776e; }
+  .note { font-size: 14px; margin: 6px 0; }
+  form { display: flex; flex-wrap: wrap; gap: 6px; }
+  form input[type=text] { flex: 1 1 160px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; margin-bottom: 8px; }
+  .tile { background: #f5f6f3; border-radius: 10px; padding: 10px; }
+  .tile small { display: block; color: #6c776e; }
+  .tile b { font-size: 17px; font-variant-numeric: tabular-nums; }
+  .period { display: block; border-top: 1px solid #eef0ec; padding: 9px 0; }
+  .line { display: flex; justify-content: space-between; gap: 8px; }
+  .bar { display: flex; height: 8px; margin: 5px 0; gap: 2px; }
+  .bar i { display: block; border-radius: 4px; }
+  .heb { background: #c8402f; } .costco { background: #2b62a8; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; }
+  #status { max-width: 960px; margin: 8px auto 0; padding: 0 12px; color: #9b2c1f; }
+  .file { display: inline-block; }
+  .file input { display: none; }
+  #confirm { margin-top: 10px; align-items: end; }
+  #confirm[hidden] { display: none; }
+  #confirm label { display: grid; font-size: 13px; color: #6c776e; flex: 1 1 110px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🛒 My Grocery App</h1>
+  <nav><button id="tabShop" class="on">Shopping list</button><button id="tabBudget">Budget</button></nav>
+</header>
+<p id="status" role="status">Loading your saved data…</p>
+
+<main id="shop">
+  <section>
+    <h2>Add from my regulars</h2>
+    <div class="row grow" id="stores"></div>
+    <div class="row" id="depts"></div>
+    <input type="search" id="search" placeholder="Search this store…">
+    <ul id="items"></ul>
+  </section>
+  <section>
+    <h2 id="listTitle">My list</h2>
+    <form id="oneoff">
+      <input type="text" id="oneName" placeholder="Add a one-off item…" required>
+      <select id="oneStore" aria-label="Store"></select>
+      <button>Add</button>
+    </form>
+    <div id="list"></div>
+    <div class="row" style="margin:14px 0 0">
+      <button id="clearDone">Remove checked items</button>
+      <button id="clearAll">Start a new list</button>
+    </div>
+  </section>
+</main>
+
+<main id="budget" hidden>
+  <section>
+    <h2>Spending</h2>
+    <div class="row grow" id="views"></div>
+    <h4 id="nowLabel"></h4>
+    <div class="tiles" id="tiles"></div>
+    <div id="periods"></div>
+  </section>
+  <section>
+    <h2>Add a receipt</h2>
+    <div class="row">
+      <label class="file">Upload receipt PDF<input type="file" id="file" accept="application/pdf"></label>
+      <button id="manual">Type it in</button>
+    </div>
+    <p class="note" id="scanNote"></p>
+    <form id="confirm" hidden>
+      <label>Store<select id="rStore"></select></label>
+      <label>Date<input type="date" id="rDate" required></label>
+      <label>Total $<input type="number" id="rTotal" step="0.01" inputmode="decimal" required></label>
+      <button class="primary">Save receipt</button>
+      <button type="button" id="cancel">Cancel</button>
+    </form>
+    <h3>Backup</h3>
+    <p class="note">Your list and receipts are saved only on this device. Save a backup now and then.</p>
+    <div class="row">
+      <button id="backup">Save a backup</button>
+      <label class="file">Load a backup<input type="file" id="restore" accept=".json,application/json"></label>
+    </div>
+    <h3>Saved receipts</h3>
+    <ul id="receipts"></ul>
+  </section>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+const REGULARS = {
+  "H-E-B": {
+    "Fruit & vegetables": [
+      "Baby spinach & kale, organic | 20", "Shredded lettuce | 17",
+      "Broccoli crowns | 19", "Cauliflower | 18", "Fajita vegetables | 13",
+      "Green onions, sliced | 18", "Green onions, organic bunch | 5", "Red onion, diced | 13",
+      "Russet potatoes | 9", "Honey Drop mandarins, 3 lb | 3"
+    ],
+    "Meat & seafood": [
+      "Ground beef chuck 80/20, value pack | 20", "Chicken breasts, boneless | 5",
+      "Kiolbassa jalapeño beef sausage | 7", "Eckrich beef breakfast sausage links | 4", "Nathan's beef franks | 4"
+    ],
+    "Dairy & eggs": [
+      "Kraft sharp cheddar, finely shredded | 13", "Tillamook triple cheddar shreds | 13", "Cuatro Quesos shredded cheese | 9",
+      "Oikos Triple Zero strawberry yogurt, 4 pk | 11", "Brown Cow plain yogurt, 32 oz | 3",
+      "Daisy sour cream | 9", "Mexican crema, squeezable | 2", "Philadelphia whipped cream cheese | 2"
+    ],
+    "Deli & prepared food": [
+      "Boar's Head Black Forest ham | 20", "Boar's Head yellow American cheese | 17", "Boar's Head hard salami | 7",
+      "Sartori grated parmesan | 10", "Sartori jalapeño ranch cheddar bites | 5", "Parmigiano Reggiano, grated | 2",
+      "Pico de gallo, mild | 15", "Fresh salsa, mild | 15", "Guacamole, mild | 12",
+      "Sushiya salmon nigiri | 2", "Sushiya tuna nigiri | 2"
+    ],
+    "Bakery & bread": [
+      "Flour tortillas, ready to cook, 20 ct | 16", "Butter brioche sliced bread | 2",
+      "Pepperidge Farm hot dog buns | 2", "Oroweat sub rolls | 2"
+    ],
+    "Frozen food": [
+      "Ore-Ida steak fries | 6", "Shredded potato crispy rounds | 5", "Ezekiel sprouted bread | 4",
+      "Bomb Pop sugar free ice pops | 4", "Sister Schubert's yeast rolls | 1"
+    ],
+    "Pantry": [
+      "Applesauce, unsweetened 46 oz | 17", "Applesauce, unsweetened 23 oz | 16",
+      "Instant oatmeal, strawberries & cream | 17", "Instant oatmeal, organic original | 17", "Instant oatmeal, organic maple | 1", "Cheerios, family size | 12",
+      "Baked potato crisps, sour cream & onion | 15", "Kettle jalapeño chips | 8", "Cape Cod kettle chips | 2",
+      "El Patio tortilla chips | 4", "Rold Gold pretzel twists | 4", "Chex Mix snack packs | 2",
+      "Clif Kid ZBar, iced oatmeal cookie | 9", "Ice Breakers Duo mints | 2",
+      "Tomato soup | 1", "Fettuccine | 1", "Brown rice, boil-in-bag | 1",
+ "Maple syrup | 1",
+      "Yee Haw dill pickle spears | 4", "Black olives to-go cups | 8",
+      "Burleson's organic raw honey | 9", "Honey peanut butter | 5", "Hormel real chopped bacon | 2"
+    ],
+    "Baking": [
+      "Pure cane sugar | 1", "Brown sugar", "Vanilla extract | 1", "Baking soda | 1", "Cooking spray, olive oil | 1"
+    ],
+    "Seasonings & sauces": [
+      "True Texas sweet heat BBQ rub | 12", "McCormick taco seasoning | 11", "Hidden Valley ranch seasoning packet | 3", "Lemon pepper grinder | 4", "Redmond Real Salt | 2", "Garlic parmesan seasoning | 1", "Steak seasoning | 1", "Ranch dressing | 1", "Caesar dressing | 1", "Italian dressing mix | 1", "Dijon mustard | 1", "Yellow mustard | 1", "Steak sauce | 1", "Duke's mayonnaise | 3", "Distilled white vinegar | 1", "Dill relish | 3"
+    ],
+    "Beverages": [
+      "Waterloo peach sparkling water | 12", "Waterloo lemon lime sparkling water | 11",
+      "Starbucks unsweetened iced coffee | 4", "Cone coffee filters | 2", "Organic cranberry juice | 2", "Pineapple juice | 1", "Key lime juice | 1"
+    ],
+    "Everyday essentials": [
+      "Paper plates, 6 in | 7", "Paper plates, 9 in heavy duty | 18", "Dixie paper plates, 10 in | 8", "Dixie paper bowls, 20 oz | 11",
+      "Clear plastic cups, 18 oz | 16", "Coffee cups with lids, 16 oz | 8", "To-go cups with lids, 5.5 oz | 4", "To-go cups with lids, 2 oz | 1",
+      "Plastic forks | 17", "Plastic spoons | 18", "Plastic knives | 15",
+      "Aluminum foil, heavy duty | 17", "Lasagna foil pans | 3",
+      "Freezer bags, gallon | 7", "Freezer bags, quart | 1", "Sandwich bags, double zipper | 3",
+      "Kleenex tissues, flat box | 17",
+      "OxiClean stain remover | 3", "Dryer sheets | 1", "Dish soap | 1", "Dish brush | 1", "Bleach | 1",
+      "Clorox Clean-Up spray | 1", "Formula 409 spray | 1", "Pledge dusting spray | 1", "Swiffer duster refills | 1", "Straws | 1", "Travel tissues | 1", "Toilet bowl brush | 3", "Pet lint roller | 2"
+    ],
+    "Health & beauty": [
+      "Sensodyne Pronamel toothpaste | 6", "DenTek floss picks | 3",
+      "Dove Men+Care antiperspirant | 3", "Secret Clinical antiperspirant | 2", "Dove women's invisible antiperspirant | 1",
+      "SheaMoisture kids detangler | 6", "SheaMoisture leave-in conditioner | 1", "Hand soap refill | 4", "Vaseline petroleum jelly | 2", "Throat drops | 1", "Psyllium husk | 1", "Q-tips cotton swabs | 1", "Cortizone 10 itch cream | 1"
+    ],
+    "Home & outdoor": [
+      "Air fryer parchment liners | 7", "Parchment paper | 2",
+      "Coleman propane cylinder | 4", "Pit Boss pellets, 20 lb | 3", "Pocket folder with prongs | 2"
+    ],
+    "Pets": [
+      "Greenies Pill Pockets for dogs | 7", "Pig ear dog chews | 5", "Redbarn meaty bone | 2"
+    ]
+  },
+  "Costco": {
+    "Fruit & vegetables": [
+      "Strawberries", "Blueberries", "Mandarins", "Lemons", "Bananas", "Apples",
+      "Baking potatoes, 10 lb", "Lollipop sweet peppers", "Organic broccoli, 2 lb"
+    ],
+    "Meat & seafood": [
+      "Kirkland chicken breast fillets", "Kirkland lightly breaded chicken breast chunks", "Orange chicken",
+      "Whole ribeye (Choice)", "Kirkland low sodium bacon", "Salmon portions", "Shrimp"
+    ],
+    "Dairy & eggs": [
+      "Whole milk", "Heavy whipping cream", "Kirkland grass-fed butter",
+      "Kirkland cage free eggs", "Organic Valley string cheese"
+    ],
+    "Deli & prepared food": ["Veggie rolls"],
+    "Bakery & bread": [
+      "Mrs Baird's bread", "Sourdough", "Brioche loaf", "Brioche buns", "Hamburger buns", "Hot dog buns"
+    ],
+    "Pantry": [
+      "Pacific Gold beef jerky, variety pack", "Fajita chicken jerky", "Chomps taco meat sticks",
+      "Annie's s'mores snacks", "Annie's fruit snacks", "Gimme seaweed snacks", "Clif ZBars", "Tortilla chips", "Tostitos queso",
+      "Grape spread", "Kirkland strawberry spread", "Organic honey, 4 lb",
+      "Rao's marinara, 2 pack", "Organic ketchup", "Graza olive oil, 2 pack", "Bachan's sauce", "Lemon juice"
+    ],
+    "Beverages": [
+      "Kirkland water, 8 oz", "Kirkland water, 40 pk", "Kirkland water, gallons", "Ozarka water, 40 pk",
+      "Ruta Maya coffee", "Liquid I.V. sugar free"
+    ],
+    "Everyday essentials": [
+      "Kirkland paper towels", "Kirkland bath tissue", "Rubber gloves, XL", "Rubber gloves, small", "Batteries", "Laundry soap",
+      "Sponges", "Toilet bowl cleaner", "Water softener"
+    ],
+    "Health & beauty": [
+      "Vitamin D3 + K2", "Natural Calm magnesium", "Fish oil", "L-theanine", "Allertec allergy tablets", "Pataday eye drops", "Epsom salt", "AmLactin lotion",
+      "TheraBreath mouthwash", "Hydrogen peroxide", "Rubbing alcohol", "Shampoo", "Conditioner", "Kirkland dry towels"
+    ]
+  }
+};
+
+const $ = id => document.getElementById(id);
+const stores = Object.keys(REGULARS);
+let store = stores[0];
+let dept = Object.keys(REGULARS[store])[0];
+let view = 'Month';
+const list = new Map();      // saved shopping list, keyed by document id
+const receipts = new Map();  // saved receipts
+let db = null;
+
+function el(tag, props, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids);
+  return node;
+}
+const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 90) || 'item-' + Date.now();
+const itemId = (s, name) => slug(s + ' ' + name);
+const money = cents => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+const say = text => { $('status').textContent = text; };
+
+// Saves run one at a time so a quick double tap cannot arrive out of order.
+let queue = Promise.resolve();
+function write(path, value) {
+  queue = queue.then(() => value ? db.doc(path).set(value) : db.doc(path).delete())
+    .catch(() => say('That change did not save. Check your connection and reload.'));
+}
+function setItem(id, item) {
+  if (!db) return;
+  if (item) list.set(id, item); else list.delete(id);
+  write('list/' + id, item);
+  renderShop();
+}
+function add(s, d, name) {
+  const id = itemId(s, name);
+  const found = list.get(id);
+  setItem(id, found ? { ...found, done: false } : { store: s, dept: d, name, qty: 1, done: false });
+}
+
+// A button that needs a second tap, since this page cannot show pop-up confirmations.
+function twoTap(button, run) {
+  const label = button.textContent;
+  let armed;
+  button.onclick = () => {
+    if (armed) { clearTimeout(armed); armed = null; button.textContent = label; run(); return; }
+    button.textContent = 'Tap again to confirm';
+    armed = setTimeout(() => { armed = null; button.textContent = label; }, 3000);
+  };
+  return button;
+}
+
+function renderShop() {
+  $('stores').replaceChildren(...stores.map(s => el('button', {
+    textContent: s, className: s === store ? 'on' : '',
+    onclick: () => { store = s; dept = Object.keys(REGULARS[s])[0]; $('search').value = ''; renderShop(); }
+  })));
+  const q = $('search').value.trim().toLowerCase();
+  $('depts').replaceChildren(...Object.keys(REGULARS[store]).map(d => el('button', {
+    textContent: d, className: !q && d === dept ? 'on' : '',
+    onclick: () => { dept = d; $('search').value = ''; renderShop(); }
+  })));
+  const rows = Object.entries(REGULARS[store])
+    .filter(([d]) => q || d === dept)
+    .flatMap(([d, items]) => items.map(line => [d, ...line.split(' | ')]))
+    .filter(([, name]) => name.toLowerCase().includes(q));
+  $('items').replaceChildren(...rows.map(([d, name, times]) => {
+    const added = list.has(itemId(store, name));
+    return el('li', {}, el('button', {
+      className: 'pick' + (added ? ' added' : ''),
+      onclick: () => added ? setItem(itemId(store, name), null) : add(store, d, name)
+    }, el('span', { textContent: (added ? '✓ ' : '+ ') + name }),
+       el('small', { textContent: times ? times + '×' : '' })));
+  }));
+  if (!rows.length) $('items').append(el('li', { className: 'empty', textContent: 'No match. Add it as a one-off.' }));
+
+  const all = [...list.entries()];
+  const left = all.filter(([, i]) => !i.done).length;
+  $('listTitle').textContent = 'My list' + (left ? ` (${left} to get)` : '');
+  const out = [];
+  for (const s of stores) {
+    const mine = all.filter(([, i]) => i.store === s).sort((a, b) => a[1].name.localeCompare(b[1].name));
+    if (!mine.length) continue;
+    out.push(el('h3', { textContent: s }));
+    for (const d of [...new Set(mine.map(([, i]) => i.dept))].sort()) {
+      out.push(el('h4', { textContent: d }));
+      out.push(el('ul', {}, ...mine.filter(([, i]) => i.dept === d).map(([id, item]) => el('li', { className: item.done ? 'done' : '' },
+        el('input', { type: 'checkbox', checked: item.done, ariaLabel: 'Got ' + item.name, onchange: e => setItem(id, { ...item, done: e.target.checked }) }),
+        el('span', { className: 'name', textContent: item.name }),
+        el('button', { className: 'small', textContent: '−', ariaLabel: 'Fewer', onclick: () => setItem(id, { ...item, qty: Math.max(1, item.qty - 1) }) }),
+        el('span', { textContent: item.qty }),
+        el('button', { className: 'small', textContent: '+', ariaLabel: 'More', onclick: () => setItem(id, { ...item, qty: item.qty + 1 }) }),
+        el('button', { className: 'small', textContent: '✕', ariaLabel: 'Remove ' + item.name, onclick: () => setItem(id, null) })
+      ))));
+    }
+  }
+  $('list').replaceChildren(...out);
+  if (!out.length) $('list').append(el('p', { className: 'empty', textContent: 'Nothing yet. Tap a regular item, or type one above.' }));
+}
+
+// Dates are stored as YYYY-MM-DD and read as local calendar days.
+const day = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
+const isoOf = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+const short = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+function period(iso) {
+  const d = day(iso);
+  if (view === 'Year') return { key: iso.slice(0, 4), label: iso.slice(0, 4) };
+  if (view === 'Month') return { key: iso.slice(0, 7), label: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) };
+  d.setDate(d.getDate() - (d.getDay() + 6) % 7);  // back to Monday
+  const end = new Date(d); end.setDate(end.getDate() + 6);
+  return { key: isoOf(d), label: short(d) + ' – ' + short(end) + ', ' + end.getFullYear() };
+}
+
+function renderBudget() {
+  $('views').replaceChildren(...['Week', 'Month', 'Year'].map(v => el('button', {
+    textContent: v + 'ly', className: v === view ? 'on' : '', onclick: () => { view = v; renderBudget(); }
+  })));
+  const groups = new Map();
+  const blank = label => ({ label, 'H-E-B': 0, Costco: 0 });
+  for (const r of receipts.values()) {
+    const p = period(r.date);
+    if (!groups.has(p.key)) groups.set(p.key, blank(p.label));
+    groups.get(p.key)[r.store] += Math.round(r.total * 100);
+  }
+  const current = period(isoOf(new Date()));
+  const now = groups.get(current.key) || blank(current.label);
+  $('nowLabel').textContent = 'This ' + view.toLowerCase() + ' · ' + current.label;
+  const tile = (name, cents, cls) => el('div', { className: 'tile' },
+    el('small', {}, ...(cls ? [el('span', { className: 'dot ' + cls })] : []), name), el('b', { textContent: money(cents) }));
+  $('tiles').replaceChildren(tile('H-E-B', now['H-E-B'], 'heb'), tile('Costco', now.Costco, 'costco'), tile('Total', now['H-E-B'] + now.Costco));
+  const rows = [...groups.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+  const max = Math.max(1, ...rows.map(([, g]) => g['H-E-B'] + g.Costco));
+  const bar = (cls, cents) => el('i', { className: cls, style: `width:${cents / max * 100}%` });
+  $('periods').replaceChildren(...rows.map(([, g]) => el('div', { className: 'period' },
+    el('div', { className: 'line' }, el('span', { textContent: g.label }), el('b', { textContent: money(g['H-E-B'] + g.Costco) })),
+    el('div', { className: 'bar' }, bar('heb', g['H-E-B']), bar('costco', g.Costco)),
+    el('div', { className: 'note', textContent: `H-E-B ${money(g['H-E-B'])} · Costco ${money(g.Costco)}` }))));
+
+  const saved = [...receipts.entries()].sort((a, b) => b[1].date.localeCompare(a[1].date));
+  $('receipts').replaceChildren(...saved.map(([id, r]) => el('li', {},
+    el('span', { className: 'name', textContent: `${short(day(r.date))}, ${r.date.slice(0, 4)} · ${r.store}` }),
+    el('span', { textContent: money(Math.round(r.total * 100)) }),
+    twoTap(el('button', { className: 'small', textContent: '✕', ariaLabel: 'Delete receipt' }), () => {
+      receipts.delete(id); write('receipts/' + id, null); renderBudget();
+    }))));
+}
+
+function showForm(r, note) {
+  $('confirm').hidden = false;
+  $('rStore').value = stores.includes(r.store) ? r.store : stores[0];
+  $('rDate').value = /^\d{4}-\d\d-\d\d$/.test(r.date) ? r.date : '';
+  $('rTotal').value = Number.isFinite(r.total) ? r.total.toFixed(2) : '';
+  $('scanNote').textContent = note;
+}
+
+async function shrink(file) {
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, 2000 / Math.max(img.width, img.height));
+  const canvas = el('canvas', { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
+  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+  return new Promise(done => canvas.toBlob(done, 'image/jpeg', 0.85));
+}
+async function pdfText(file) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const doc = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  let text = '';
+  for (let n = 1; n <= doc.numPages; n++) {
+    const content = await (await doc.getPage(n)).getTextContent();
+    text += content.items.map(i => i.str + (i.hasEOL ? '\n' : ' ')).join('');
+  }
+  return text;
+}
+
+function readReceipt(text) {
+  const costco = /Items Sold|Whse|COSTCO/i.test(text);
+  const heb = /H-E-B/i.test(text);
+  const total = costco ? text.match(/\*+\s*TOTAL\s+([\d,]+\.\d\d)/) : text.match(/\bTotal\s*\$\s*([\d,]+\.\d\d)/);
+  let date = '';
+  const long = text.match(/(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{1,2}),\s*(\d{4})/);
+  const num = text.match(/\b(\d\d)\/(\d\d)\/(\d{4})\b/);
+  if (!costco && long) date = isoOf(new Date(long[1] + ' ' + long[2] + ', ' + long[3]));
+  else if (num) date = num[3] + '-' + num[1] + '-' + num[2];
+  return { store: costco ? 'Costco' : heb ? 'H-E-B' : '', date, total: total ? Number(total[1].replace(/,/g, '')) : NaN };
+}
+async function scan(file) {
+  $('scanNote').textContent = 'Reading your receipt…';
+  $('confirm').hidden = true;
+  try {
+    const found = readReceipt(await pdfText(file));
+    const missing = !found.store || !found.date || !Number.isFinite(found.total);
+    showForm(found, missing ? 'I could not find everything. Fill in the blanks and check the store.' : 'Check these against your receipt, then save.');
+  } catch (e) {
+    showForm({}, 'That PDF could not be read. Type the details in instead.');
+  }
+}
+
+$('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) scan(f); };
+$('manual').onclick = () => showForm({ date: isoOf(new Date()), total: NaN }, '');
+$('cancel').onclick = () => { $('confirm').hidden = true; $('scanNote').textContent = ''; };
+$('confirm').onsubmit = e => {
+  e.preventDefault();
+  const r = { store: $('rStore').value, date: $('rDate').value, total: Number($('rTotal').value) };
+  if (!db || !r.date) return;
+  const id = slug(`${r.store} ${r.date} ${Math.round(r.total * 100)}`);
+  if (receipts.has(id)) { $('scanNote').textContent = 'That receipt is already saved.'; return; }
+  receipts.set(id, r); write('receipts/' + id, r);
+  $('confirm').hidden = true; $('scanNote').textContent = 'Saved.'; renderBudget();
+};
+
+for (const select of [$('oneStore'), $('rStore')]) select.append(...stores.map(s => el('option', { textContent: s })));
+$('search').oninput = renderShop;
+$('oneoff').onsubmit = e => {
+  e.preventDefault();
+  const name = $('oneName').value.trim();
+  if (!name || !db) return;
+  add($('oneStore').value, 'One-offs', name);
+  $('oneName').value = '';
+};
+$('clearDone').onclick = () => [...list].filter(([, i]) => i.done).forEach(([id]) => setItem(id, null));
+twoTap($('clearAll'), () => [...list.keys()].forEach(id => setItem(id, null)));
+for (const [tab, panel] of [['tabShop', 'shop'], ['tabBudget', 'budget']]) {
+  $(tab).onclick = () => {
+    for (const [t, p] of [['tabShop', 'shop'], ['tabBudget', 'budget']]) { $(t).className = t === tab ? 'on' : ''; $(p).hidden = p !== panel; }
+  };
+}
+
+renderShop(); renderBudget();
+
+const KEY = 'my-grocery-app-v1';
+function persist() {
+  try { localStorage.setItem(KEY, JSON.stringify({ list: Object.fromEntries(list), receipts: Object.fromEntries(receipts) })); }
+  catch (e) { say('This device could not save that change.'); }
+}
+// Same shape as the save calls above: db.doc('list/id').set(value) or .delete()
+db = { doc: () => ({ set: async () => persist(), delete: async () => persist() }) };
+
+function merge(data) {
+  for (const [id, item] of Object.entries(data.list || {}))
+    if (item && stores.includes(item.store) && typeof item.name === 'string') list.set(id, item);
+  for (const [id, r] of Object.entries(data.receipts || {}))
+    if (r && stores.includes(r.store) && /^\d{4}-\d\d-\d\d$/.test(r.date) && Number.isFinite(r.total)) receipts.set(id, r);
+}
+$('backup').onclick = () => {
+  const blob = new Blob([JSON.stringify({ list: Object.fromEntries(list), receipts: Object.fromEntries(receipts) })], { type: 'application/json' });
+  const link = el('a', { href: URL.createObjectURL(blob), download: 'grocery-backup-' + isoOf(new Date()) + '.json' });
+  link.click();
+};
+$('restore').onchange = async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  try { merge(JSON.parse(await file.text())); persist(); renderShop(); renderBudget(); say('Backup loaded.'); }
+  catch (err) { say('That file is not a grocery backup.'); }
+};
+
+try { merge(JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) {}
+say(''); renderShop(); renderBudget();
+</script>
+</body>
+</html>

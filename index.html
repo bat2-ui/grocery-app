@@ -16,7 +16,7 @@
   h3 { margin: 16px 0 2px; font-size: 15px; }
   h4 { margin: 8px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #6c776e; }
   nav { display: flex; gap: 4px; }
-  nav button { flex: 1; border: 0; border-radius: 10px 10px 0 0; background: #ffffff22; color: #fff; font-weight: 600; }
+  nav button { flex: 1; padding: 8px 4px; font-size: 14px; white-space: nowrap; border: 0; border-radius: 10px 10px 0 0; background: #ffffff22; color: #fff; font-weight: 600; }
   nav button.on { background: #f5f6f3; color: #24573a; }
   main { max-width: 960px; margin: 0 auto; padding: 12px; display: grid; gap: 12px; grid-template-columns: minmax(0,1fr) minmax(0,1fr); align-items: start; }
   main[hidden] { display: none; }
@@ -65,7 +65,7 @@
 <body>
 <header>
   <h1>🛒 My Grocery App</h1>
-  <nav><button id="tabShop" class="on">Add items</button><button id="tabList">My list</button><button id="tabBudget">Budget</button></nav>
+  <nav><button id="tabShop" class="on">Add items</button><button id="tabList">My list</button><button id="tabDeals">Deals</button><button id="tabBudget">Budget</button></nav>
 </header>
 <p id="status" role="status">Loading your saved data…</p>
 
@@ -92,6 +92,15 @@
       <button id="clearDone">Remove checked items</button>
       <button id="clearAll">Start a new list</button>
     </div>
+  </section>
+</main>
+
+<main id="deals" class="single" hidden>
+  <section>
+    <h2>Deals on what you buy</h2>
+    <div class="row grow" id="dealStores"></div>
+    <p class="note" id="dealNote">Loading deals…</p>
+    <ul id="dealList"></ul>
   </section>
 </main>
 
@@ -316,6 +325,7 @@ function renderShop() {
   }));
   if (!rows.length) $('items').append(el('li', { className: 'empty', textContent: 'No match. Add it as a one-off on the My list tab.' }));
 
+  renderDeals();
   const all = [...list.entries()];
   const left = all.filter(([, i]) => !i.done).length;
   $('listTitle').textContent = 'My list' + (left ? ` (${left} to get)` : '');
@@ -339,6 +349,42 @@ function renderShop() {
   }
   $('list').replaceChildren(...out);
   if (!out.length) $('list').append(el('p', { className: 'empty', textContent: 'Nothing yet. Type an item above, or pick from the Add items tab.' }));
+}
+
+// Sales and coupons come from deals.json, which sits next to this page and is replaced each week.
+let deals = null, dealStore = 'H-E-B', dealsUpdated = '';
+function renderDeals() {
+  $('dealStores').replaceChildren(...stores.map(s => el('button', {
+    textContent: s, className: s === dealStore ? 'on' : '', onclick: () => { dealStore = s; renderDeals(); }
+  })));
+  if (!deals) return;
+  const today = isoOf(new Date());
+  const mine = deals.filter(d => d.store === dealStore && d.ends >= today);
+  $('dealNote').textContent = 'Checked ' + short(day(dealsUpdated)) + '. ' + (!mine.length
+    ? 'No current deals here. Time for a new deals file.'
+    : dealStore === 'H-E-B' ? 'Clip coupons in the H-E-B app before you shop.' : 'Instant savings come off at the register.');
+  $('dealList').replaceChildren(...mine.map(d => {
+    const id = itemId(d.store, d.item);
+    const added = list.has(id);
+    const info = el('span', { className: 'name' }, el('b', { textContent: d.item }),
+      el('div', { textContent: d.text }),
+      el('div', { className: 'note' }, 'Ends ' + short(day(d.ends)),
+        ...(/^https:\/\/www\.(heb|costco)\.com\//.test(d.url || '') ? [' · ', el('a', { href: d.url, target: '_blank', rel: 'noopener', textContent: 'View' })] : [])));
+    return el('li', {}, info, el('button', {
+      className: 'small' + (added ? ' on' : ''), textContent: added ? '✓ On list' : '+ List',
+      onclick: () => added ? setItem(id, null) : add(d.store, d.dept, d.item)
+    }));
+  }));
+}
+async function loadDeals() {
+  try {
+    const res = await fetch('deals.json', { cache: 'no-store' });
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+    deals = data.deals.filter(d => stores.includes(d.store) && d.item && /^\d{4}-\d\d-\d\d$/.test(d.ends));
+    dealsUpdated = data.updated;
+    renderDeals();
+  } catch (e) { $('dealNote').textContent = 'No deals file found yet. Check your connection, or upload deals.json.'; }
 }
 
 // Dates are stored as YYYY-MM-DD and read as local calendar days.
@@ -461,7 +507,7 @@ $('oneoff').onsubmit = e => {
 };
 $('clearDone').onclick = () => [...list].filter(([, i]) => i.done).forEach(([id]) => setItem(id, null));
 twoTap($('clearAll'), () => [...list.keys()].forEach(id => setItem(id, null)));
-const tabs = [['tabShop', 'shop'], ['tabList', 'mylist'], ['tabBudget', 'budget']];
+const tabs = [['tabShop', 'shop'], ['tabList', 'mylist'], ['tabDeals', 'deals'], ['tabBudget', 'budget']];
 for (const [tab] of tabs) {
   $(tab).onclick = () => {
     for (const [t, p] of tabs) { $(t).className = t === tab ? 'on' : ''; $(p).hidden = t !== tab; }
@@ -504,7 +550,7 @@ $('restore').onchange = async e => {
 };
 
 try { merge(JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) {}
-say(''); renderShop(); renderBudget();
+say(''); renderShop(); renderBudget(); loadDeals();
 </script>
 </body>
 </html>
